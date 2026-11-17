@@ -50,6 +50,7 @@ class ChatWindow extends EventEmitter {
       this.lines,
       this.lines.parentElement,
     );
+    this.scrollplugin.onScrollTop = () => this.emit('scrolltop');
     this.tag =
       chat.taggednicks.get(normalized) ||
       tagcolors[Math.floor(Math.random() * tagcolors.length)];
@@ -84,6 +85,68 @@ class ChatWindow extends EventEmitter {
 
     this.linecount += 1;
     this.cleanupThrottle();
+  }
+
+  /**
+   * Insert older messages above the loaded history, keeping the reader's place.
+   * `messages` are in chronological order and already prepared by the chat.
+   * With `keepPosition` false the view isn't scrolled to make up for them, so
+   * a reader at the top sees them.
+   */
+  prependMessages(chat, messages, keepPosition = true) {
+    if (messages.length === 0) {
+      return;
+    }
+    const anchor = this.messages.find((m) => m.historyTimestamp)?.ui ?? null;
+    const viewport = this.lines;
+    const before = viewport.scrollHeight;
+
+    const fragment = document.createDocumentFragment();
+    messages.forEach((message) => {
+      message.ui = message.html(chat);
+      fragment.append(message.ui);
+    });
+    if (anchor && anchor.parentNode === viewport) {
+      viewport.insertBefore(fragment, anchor);
+    } else {
+      viewport.prepend(fragment);
+    }
+    messages.forEach((message) => message.afterRender(chat));
+
+    const index = anchor ? this.messages.findIndex((m) => m.ui === anchor) : 0;
+    this.messages.splice(Math.max(index, 0), 0, ...messages);
+    this.linecount += messages.length;
+
+    if (keepPosition) {
+      viewport.scrollTop += viewport.scrollHeight - before;
+    }
+    this.updateMessages(chat);
+  }
+
+  /**
+   * Take one message out of the window. With `keepPosition` the view is
+   * scrolled to make up for its height, for a message above what is being read.
+   */
+  removeMessage(message, keepPosition = false) {
+    if (!this.messages.includes(message)) {
+      return;
+    }
+    const viewport = this.lines;
+    const before = viewport.scrollHeight;
+    message.ui?.remove();
+    this.messages = this.messages.filter((m) => m !== message);
+    this.linecount -= 1;
+    if (this.lastmessage === message) {
+      this.lastmessage = this.messages[this.messages.length - 1] ?? null;
+    }
+    if (keepPosition) {
+      viewport.scrollTop -= before - viewport.scrollHeight;
+    }
+  }
+
+  /** The server timestamp of the oldest loaded history message, if any. */
+  oldestHistoryTimestamp() {
+    return this.messages.find((m) => m.historyTimestamp)?.historyTimestamp;
   }
 
   containsMessage(message) {

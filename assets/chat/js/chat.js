@@ -34,6 +34,7 @@ import {
   ChatUserInfoMenu,
   ChatEventActionMenu,
   ChatMessageActionMenu,
+  ChatWindowTabMenu,
 } from './menus';
 import ChatEventBar from './event-bar/EventBar';
 import ChatAutoComplete from './autocomplete';
@@ -66,6 +67,13 @@ import MessageTemplateHTML from '../../views/templates.html';
 import EventBarEvent from './event-bar/EventBarEvent';
 import Mentions from './mentions';
 import { buildLinkPreview } from './linkpreview';
+
+// localStorage key for the open whisper windows (see saveWindowState).
+const WINDOWS_KEY = 'chat.whisperwindows';
+
+// Messages per page from /api/messages/usr/{username}/inbox; a shorter page
+// means the conversation has no older messages.
+const HISTORY_PAGE_SIZE = 25;
 
 // What the chat server answers a MSG with instead of broadcasting it.
 const MESSAGE_REJECTED_ERRORS = new Set([
@@ -466,6 +474,10 @@ class Chat {
       this.eventBar.unselect.bind(this.eventBar),
     );
     this.menus.set('event-action-menu', eventActionMenu);
+    this.menus.set(
+      'window-tab-menu',
+      new ChatWindowTabMenu(this.ui.find('#window-tab-menu'), $(), this),
+    );
 
     this.autocomplete.bind(this);
 
@@ -1016,27 +1028,11 @@ class Chat {
     return user;
   }
 
-  addMessage(message, win = null) {
-    if (win === null) {
-      // eslint-disable-next-line no-param-reassign
-      win = this.mainwindow;
-    }
-
-    if (win.containsMessage(message)) {
-      return;
-    }
-
-    // Break the current combo if this message is not an emote
-    // We don't need to check what type the current message is, we just know that its a new message, so the combo is invalid.
-    if (
-      win.lastmessage &&
-      win.lastmessage.type === MessageTypes.EMOTE &&
-      win.lastmessage.emotecount > 1
-    ) {
-      win.lastmessage.completeCombo();
-    }
-
-    // Populate the tag and mentioned users for this $message.
+  /**
+   * Fill in the per-user state a message needs before it is rendered: /me,
+   * own-message, mentions, tag and tag note.
+   */
+  populateMessage(message) {
     if (
       [
         MessageTypes.USER,
@@ -1063,6 +1059,45 @@ class Chat {
       // set tagged note
       message.title = this.taggednotes.get(message.user?.username) || '';
     }
+  }
+
+  /**
+   * Insert older messages, in chronological order, above a window's loaded
+   * history. Unlike addMessage this neither notifies nor tracks mentions: the
+   * messages are old.
+   */
+  prependMessages(messages, win, keepPosition = true) {
+    const fresh = messages.filter((m) => !win.containsMessage(m));
+    fresh.forEach((message) => {
+      this.populateMessage(message);
+      if (message.type === MessageTypes.USER) {
+        message.highlighted = this.shouldHighlightMessage(message);
+      }
+    });
+    win.prependMessages(this, fresh, keepPosition);
+  }
+
+  addMessage(message, win = null) {
+    if (win === null) {
+      // eslint-disable-next-line no-param-reassign
+      win = this.mainwindow;
+    }
+
+    if (win.containsMessage(message)) {
+      return;
+    }
+
+    // Break the current combo if this message is not an emote
+    // We don't need to check what type the current message is, we just know that its a new message, so the combo is invalid.
+    if (
+      win.lastmessage &&
+      win.lastmessage.type === MessageTypes.EMOTE &&
+      win.lastmessage.emotecount > 1
+    ) {
+      win.lastmessage.completeCombo();
+    }
+
+    this.populateMessage(message);
 
     // Populate highlight for this $message
     if (message.type === MessageTypes.USER) {
@@ -1135,6 +1170,7 @@ class Chat {
       win.show();
       win.update();
       this.redrawWindowIndicators();
+      this.saveWindowState();
     }
 
     if (win.name === 'main' && this.mutedtimer.ticking) {
@@ -1157,21 +1193,90 @@ class Chat {
   addWindow(name, win) {
     this.windows.set(name, win);
     this.redrawWindowIndicators();
+    this.saveWindowState();
   }
 
   removeWindow(name) {
-    const win = this.windows.get(name);
-    if (win) {
-      const { visible } = win;
+    this.closeWindows([name]);
+  }
+
+  /**
+   * Close several windows at once (never `main`). If the active one goes,
+   * `keep` comes to front, falling back to the last remaining window. Only one
+   * window is brought to front, so none that is about to close is shown — which
+   * would fetch its history and mark it read.
+   */
+  closeWindows(names, keep = null) {
+    let closedActive = false;
+    names.forEach((name) => {
+      const win = this.windows.get(name);
+      if (!win || name === 'main') {
+        return;
+      }
+      closedActive = closedActive || win.visible;
       this.windows.delete(name);
       win.destroy();
-      if (visible) {
-        const keys = [...this.windows.keys()];
-        this.windowToFront(this.windows.get(keys[keys.length - 1]).name);
-      } else {
-        this.redrawWindowIndicators();
-      }
+    });
+    if (closedActive) {
+      const keys = [...this.windows.keys()];
+      const next =
+        keep && this.windows.has(keep) ? keep : keys[keys.length - 1];
+      this.windowToFront(next);
+    } else {
+      this.redrawWindowIndicators();
     }
+    this.saveWindowState();
+  }
+
+  /**
+   * Remember the open whisper windows, in tab order, and which one is active,
+   * so a reload reopens them.
+   */
+  saveWindowState() {
+    if (!this.authenticated || this.restoringWindows) {
+      return;
+    }
+    const windows = [...this.windows.values()]
+      .filter((w) => w.name !== 'main')
+      .map((w) => ({ name: w.name, nick: w.label || w.name }));
+    ChatStore.write(WINDOWS_KEY, {
+      username: this.user.username,
+      windows,
+      active: this.getActiveWindow()?.name ?? 'main',
+    });
+  }
+
+  /**
+   * Reopen the whisper windows saved by saveWindowState. Runs once per page
+   * load: ME arrives again on every reconnect. Windows other than the active
+   * one stay hidden, so their history is fetched (and marked read) only when
+   * they are shown.
+   */
+  restoreWindowState() {
+    if (this.windowsRestored) {
+      return;
+    }
+    this.windowsRestored = true;
+    const state = ChatStore.read(WINDOWS_KEY);
+    if (!state || state.username !== this.user.username) {
+      return;
+    }
+    this.restoringWindows = true;
+    try {
+      (state.windows || []).forEach(({ name, nick }) => {
+        if (typeof name !== 'string' || this.windows.has(name)) {
+          return;
+        }
+        const conv = this.ensureConversation(nick || name);
+        this.createConversation(conv, nick || name, name);
+      });
+    } finally {
+      this.restoringWindows = false;
+    }
+    if (state.active && this.windows.has(state.active)) {
+      this.windowToFront(state.active);
+    }
+    this.saveWindowState();
   }
 
   redrawWindowIndicators() {
@@ -1376,6 +1481,7 @@ class Chat {
       this.loadSettings();
       this.loadUnreadCount();
       this.menus.get('whisper-users').invalidate();
+      this.restoreWindowState();
       this.refreshEmoteAutocomplete();
     }
   }
@@ -3102,48 +3208,116 @@ class Chat {
       'chat-output-whisper',
       user.displayName,
     ).into(this);
+    const history = { loading: false, more: false, oldest: null };
+
+    const fetchHistory = (before = null) => {
+      const url = new URL(
+        `${this.config.api.base}/api/messages/usr/${encodeURIComponent(
+          user.displayName,
+        )}/inbox`,
+        window.location.href,
+      );
+      if (before) {
+        url.searchParams.set('last-timestamp', before);
+      }
+      return fetch(url.toString(), { credentials: 'include' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.error) {
+            throw new Error(data.error);
+          }
+          return Array.isArray(data) ? data : [];
+        });
+    };
+
+    const toMessages = (data) =>
+      [...data].reverse().map((e) => {
+        const inboxUser =
+          this.users.get(e.from.toLowerCase()) || new ChatUser(e.from);
+        const message = MessageBuilder.historical(
+          e.message,
+          inboxUser,
+          e.timestamp,
+        );
+        // The server's own string, passed back verbatim to page further: a
+        // reformatted time could shift by the server's time zone.
+        message.historyTimestamp = e.timestamp;
+        return message;
+      });
+
+    const beginning = () =>
+      MessageBuilder.info('This is the beginning of the conversation.');
+
+    const loadOlder = () => {
+      const before = win.oldestHistoryTimestamp() || history.oldest;
+      if (history.loading || !history.more || !before) {
+        return;
+      }
+      history.loading = true;
+      // Left where it lands, at the top of the view, so it can be seen.
+      const loading = MessageBuilder.info('Loading...');
+      this.prependMessages([loading], win, false);
+      fetchHistory(before)
+        .then((data) => {
+          history.more = data.length >= HISTORY_PAGE_SIZE;
+          const messages = toMessages(data);
+          if (messages.length > 0) {
+            history.oldest = messages[0].historyTimestamp;
+          }
+          if (!history.more) {
+            messages.unshift(beginning());
+          }
+          this.prependMessages(messages, win);
+        })
+        .catch((e) =>
+          MessageBuilder.error(
+            e.message || `Failed to load older messages :(`,
+          ).into(this, win),
+        )
+        .finally(() => {
+          win.removeMessage(loading, true);
+          history.loading = false;
+          fillViewport();
+        });
+    };
+
+    // With too little history to scroll there is no scroll event to page on.
+    const fillViewport = () => {
+      const { scrollHeight, clientHeight } = win.lines;
+      if (win.visible && history.more && scrollHeight <= clientHeight) {
+        loadOlder();
+      }
+    };
+
+    win.on('scrolltop', loadOlder);
+
     let once = true;
     win.on('show', () => {
       if (once) {
         once = false;
-        MessageBuilder.info(`Messages between you and ${nick}`).into(this, win);
-        fetch(
-          `${this.config.api.base}/api/messages/usr/${encodeURIComponent(
-            user.displayName,
-          )}/inbox`,
-          { credentials: 'include' },
-        )
-          .then((res) => res.json())
+        const loading = MessageBuilder.info('Loading...').into(this, win);
+        fetchHistory()
           .then((data) => {
-            if (data.error) {
-              MessageBuilder.error(data.error).into(this, win);
-              return;
-            }
-
+            win.removeMessage(loading);
+            history.more = data.length >= HISTORY_PAGE_SIZE;
             if (data.length > 0) {
-              const date = moment(data[0].timestamp).format(DATE_FORMATS.FULL);
-              MessageBuilder.info(`Last message ${date}.`).into(this, win);
-              data.reverse().forEach((e) => {
-                const inboxUser =
-                  this.users.get(e.from.toLowerCase()) || new ChatUser(e.from);
-                MessageBuilder.historical(
-                  e.message,
-                  inboxUser,
-                  e.timestamp,
-                ).into(this, win);
-              });
+              toMessages(data).forEach((m) => m.into(this, win));
+              history.oldest = data[data.length - 1].timestamp;
             }
+            if (!history.more) {
+              this.prependMessages([beginning()], win);
+            }
+            win.update();
+            fillViewport();
           })
-          .catch(() =>
-            MessageBuilder.error(`Failed to load messages :(`).into(this, win),
-          );
+          .catch((e) => {
+            win.removeMessage(loading);
+            MessageBuilder.error(
+              e.message || `Failed to load messages :(`,
+            ).into(this, win);
+          });
       } else if (conv.unread > 0) {
-        fetch(
-          `${this.config.api.base}/api/messages/usr/${encodeURIComponent(
-            normalized,
-          )}/inbox`,
-          { credentials: 'include' },
-        ).catch(() =>
+        fetchHistory().catch(() =>
           MessageBuilder.error(`Failed to mark messages as read :(`).into(
             this,
             win,
