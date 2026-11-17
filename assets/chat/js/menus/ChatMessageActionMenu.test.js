@@ -24,6 +24,7 @@ const trigger = '<button class="message-actions-trigger"></button>';
 
 const OUTPUT_HTML = `
   <div id="chat-output-frame">
+   <div id="chat-win-main" class="chat-output">
    <div class="chat-lines">
     <div class="msg-chat msg-user" data-username="destiny">
       <a class="user">Destiny</a><span class="text">yo</span>${trigger}
@@ -40,6 +41,14 @@ const OUTPUT_HTML = `
     </div>
     <div class="msg-chat msg-user msg-whisper" data-username="sally">
       <a class="user">Sally</a><span class="text">psst</span>${trigger}
+    </div>
+   </div>
+   </div>
+   <div id="chat-win-bob" class="chat-output chat-output-whisper">
+    <div class="chat-lines">
+     <div class="msg-chat msg-user" data-username="bob">
+       <a class="user">Bob</a><span class="text">in a DM</span>${trigger}
+     </div>
     </div>
    </div>
   </div>`;
@@ -211,6 +220,15 @@ describe('ChatMessageActionMenu', () => {
       expect(ui.hasClass('active')).toBe(false);
     });
 
+    // A DM window's messages are plain user messages, not `.msg-whisper`.
+    it('leaves messages in a DM window alone', () => {
+      const { ui, output } = setup();
+
+      hold(output.find('#chat-win-bob .text')[0]);
+
+      expect(ui.hasClass('active')).toBe(false);
+    });
+
     it('does nothing for someone who cannot act on messages', () => {
       const { ui, output } = setup();
       document.body.classList.remove('chat-mod');
@@ -243,11 +261,11 @@ describe('ChatMessageActionMenu', () => {
       );
     });
 
-    it('reveals it only for moderators, in the chat, and not on whispers', () => {
+    it('reveals it only for moderators, in the chat, and not on whispers or in DM windows', () => {
       const scss = styles('menus/_message-action-menu.scss');
 
       expect(scss).toMatch(
-        /\.chat-mod\s+\.chat-lines\s*\{[^{}]*@media\s*\(hover:\s*hover\)\s*\{[^{}]*\.msg-user:not\(\.msg-whisper\):hover\s*>\s*\.message-actions-trigger/,
+        /\.chat-mod\s+\.chat-output:not\(\.chat-output-whisper\)\s+\.chat-lines\s*\{[^{}]*@media\s*\(hover:\s*hover\)\s*\{[^{}]*\.msg-user:not\(\.msg-whisper\):hover\s*>\s*\.message-actions-trigger/,
       );
     });
 
@@ -280,7 +298,7 @@ describe('ChatMessageActionMenu', () => {
       const scss = styles('messages/modifiers/_menu-open.scss');
 
       expect(scss).toMatch(
-        /\.chat-mod\s+\.chat-lines\s+\.msg-user:not\(\.msg-whisper\):hover[^{}]*\{[^{}]*background-image/,
+        /\.chat-mod\s+\.chat-output:not\(\.chat-output-whisper\)\s+\.chat-lines\s+\.msg-user:not\(\.msg-whisper\):hover[^{}]*\{[^{}]*background-image/,
       );
     });
   });
