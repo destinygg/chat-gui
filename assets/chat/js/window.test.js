@@ -113,7 +113,9 @@ function userMessage(text, time, historyTimestamp = time) {
     ignore() {},
     setOwnMessage() {},
     highlight() {},
+    // As ChatMessage does it, so a non-boolean shows up as a flipped class.
     setContinued(continued) {
+      this.ui.classList.toggle('msg-continue', continued);
       this.continued = continued;
     },
     setSlashMe() {},
@@ -203,5 +205,21 @@ describe('day dividers', () => {
     win.addMessage(chat, userMessage('a', '2025-03-01T10:00:00'));
     win.addMessage(chat, userMessage('b', '2025-03-02T10:00:00'));
     expect(lines()).toEqual(['a', 'b']);
+  });
+
+  // The divider has no user, which isContinued used to answer with
+  // `undefined`; toggled onto the class, that flipped it on and off.
+  it('never groups the first message of a day with the line above', () => {
+    const { win, chat } = dmSetup();
+    win.addMessage(chat, userMessage('c', '2025-03-03T09:00:00'));
+    const older = [
+      userMessage('a', '2025-03-01T09:00:00'),
+      userMessage('b', '2025-03-02T09:00:00'),
+    ];
+    win.prependMessages(chat, older);
+    win.updateMessages(chat);
+    const continued = [...win.lines.querySelectorAll('.msg-continue')];
+    expect(continued).toEqual([]);
+    expect(win.isContinued(older[1], win.messages[2])).toBe(false);
   });
 });

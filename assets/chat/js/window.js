@@ -323,12 +323,14 @@ class ChatWindow extends EventEmitter {
    * @returns {boolean}
    */
   isContinued(message, lastMessage = this.lastmessage) {
-    return (
+    // Always a boolean: `setContinued` hands it to `classList.toggle`, which
+    // flips the class when given `undefined` rather than removing it.
+    return Boolean(
       lastMessage &&
       !lastMessage.target &&
       lastMessage.user &&
       (!lastMessage.ignored || lastMessage.continued) && // messages should not appear as "continued" if the previous message is ignored and was the start of the thread
-      lastMessage.user.username === message.user.username
+      lastMessage.user.username === message.user.username,
     );
   }
 
