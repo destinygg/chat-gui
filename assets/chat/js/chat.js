@@ -1170,7 +1170,6 @@ class Chat {
       win.show();
       win.update();
       this.redrawWindowIndicators();
-      this.saveWindowState();
     }
 
     if (win.name === 'main' && this.mutedtimer.ticking) {
@@ -1229,8 +1228,7 @@ class Chat {
   }
 
   /**
-   * Remember the open whisper windows, in tab order, and which one is active,
-   * so a reload reopens them.
+   * Remember the open whisper windows, in tab order, so a reload reopens them.
    */
   saveWindowState() {
     if (!this.authenticated || this.restoringWindows) {
@@ -1242,15 +1240,14 @@ class Chat {
     ChatStore.write(WINDOWS_KEY, {
       username: this.user.username,
       windows,
-      active: this.getActiveWindow()?.name ?? 'main',
     });
   }
 
   /**
    * Reopen the whisper windows saved by saveWindowState. Runs once per page
-   * load: ME arrives again on every reconnect. Windows other than the active
-   * one stay hidden, so their history is fetched (and marked read) only when
-   * they are shown.
+   * load: ME arrives again on every reconnect. The main window stays in
+   * front and the restored ones stay hidden, so their history is fetched (and
+   * marked read) only when they are shown.
    */
   restoreWindowState() {
     if (this.windowsRestored) {
@@ -1272,9 +1269,6 @@ class Chat {
       });
     } finally {
       this.restoringWindows = false;
-    }
-    if (state.active && this.windows.has(state.active)) {
-      this.windowToFront(state.active);
     }
     this.saveWindowState();
   }

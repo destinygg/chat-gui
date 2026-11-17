@@ -48,7 +48,7 @@ function fakeChat(names = [], active = 'main') {
 beforeEach(() => localStorage.clear());
 
 describe('saveWindowState', () => {
-  it('stores the whisper windows in tab order and the active one', () => {
+  it('stores the whisper windows in tab order', () => {
     fakeChat(['bob', 'alice'], 'alice').saveWindowState();
     expect(ChatStore.read(KEY)).toEqual({
       username: 'admin',
@@ -56,7 +56,6 @@ describe('saveWindowState', () => {
         { name: 'bob', nick: 'BOB' },
         { name: 'alice', nick: 'ALICE' },
       ],
-      active: 'alice',
     });
   });
 
@@ -69,7 +68,7 @@ describe('saveWindowState', () => {
 });
 
 describe('restoreWindowState', () => {
-  it('reopens the saved windows and brings the active one to front', () => {
+  it('reopens the saved windows behind the main one', () => {
     fakeChat(['bob', 'alice'], 'alice').saveWindowState();
     const chat = fakeChat();
     chat.restoreWindowState();
@@ -79,8 +78,8 @@ describe('restoreWindowState', () => {
       'BOB',
       'bob',
     );
-    expect(chat.windowToFront).toHaveBeenCalledTimes(1);
-    expect(chat.windowToFront).toHaveBeenCalledWith('alice');
+    expect(chat.windowToFront).not.toHaveBeenCalled();
+    expect(chat.windows.get('main').visible).toBe(true);
     expect(ChatStore.read(KEY).windows).toHaveLength(2);
   });
 
