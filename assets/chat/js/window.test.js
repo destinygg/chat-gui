@@ -2,6 +2,7 @@
 
 jest.mock('./scroll', () => ({ __esModule: true, default: class {} }));
 
+import moment from 'moment';
 import ChatWindow from './window';
 
 // Just enough of a message for ChatWindow: it renders, reports a type, and
@@ -99,5 +100,108 @@ describe('ChatWindow.removeMessage', () => {
     const { win } = setup();
     win.removeMessage(message('stray'));
     expect(win.messages).toHaveLength(3);
+  });
+});
+
+// A user message with the state updateMessages reads and writes, from `time`.
+function userMessage(text, time, historyTimestamp = time) {
+  return {
+    ...message(text, historyTimestamp),
+    type: 'USER',
+    timestamp: moment(time),
+    user: { username: 'alice', isSystem: () => false },
+    ignore() {},
+    setOwnMessage() {},
+    highlight() {},
+    setContinued(continued) {
+      this.continued = continued;
+    },
+    setSlashMe() {},
+    setTag() {},
+    setTagTitle() {},
+    setWatching() {},
+  };
+}
+
+function dmSetup() {
+  const win = new ChatWindow('alice');
+  win.scrollplugin = { wasPinned: false };
+  win.dayDividers = true;
+  const chat = {
+    user: { username: 'admin' },
+    ignored: () => false,
+    shouldHighlightMessage: () => false,
+    taggednicks: new Map(),
+    taggednotes: new Map(),
+  };
+  const lines = () =>
+    [...win.lines.children].map((e) =>
+      e.classList.contains('msg-day-divider')
+        ? `-- ${e.textContent}`
+        : e.textContent,
+    );
+  return { win, chat, lines };
+}
+
+describe('day dividers', () => {
+  it('opens each day of appended messages with a divider', () => {
+    const { win, chat, lines } = dmSetup();
+    win.addMessage(chat, message('Loading...'));
+    win.addMessage(chat, userMessage('a', '2025-03-01T10:00:00'));
+    win.addMessage(chat, userMessage('b', '2025-03-01T23:00:00'));
+    win.addMessage(chat, userMessage('c', '2025-03-02T01:00:00'));
+    expect(lines()).toEqual([
+      'Loading...',
+      '-- March 1, 2025',
+      'a',
+      'b',
+      '-- March 2, 2025',
+      'c',
+    ]);
+    expect(win.linecount).toBe(6);
+  });
+
+  it('starts a new group on a new day, whoever spoke last', () => {
+    const { win, chat } = dmSetup();
+    win.addMessage(chat, userMessage('a', '2025-03-01T23:00:00'));
+    const next = userMessage('b', '2025-03-02T01:00:00');
+    next.continued = true;
+    win.addMessage(chat, next);
+    expect(next.continued).toBe(false);
+  });
+
+  it('redraws them when older messages go in on top', () => {
+    const { win, chat, lines } = dmSetup();
+    win.addMessage(chat, userMessage('c', '2025-03-02T09:00:00'));
+    win.prependMessages(chat, [
+      message('This is the beginning of the conversation.'),
+      userMessage('a', '2025-03-01T09:00:00'),
+      userMessage('b', '2025-03-02T08:00:00'),
+    ]);
+    expect(lines()).toEqual([
+      'This is the beginning of the conversation.',
+      '-- March 1, 2025',
+      'a',
+      '-- March 2, 2025',
+      'b',
+      'c',
+    ]);
+    expect(win.messages.filter((m) => m.isDayDivider)).toHaveLength(2);
+    expect(win.linecount).toBe(6);
+  });
+
+  it('puts older messages and their notices above the first divider', () => {
+    const { win, chat, lines } = dmSetup();
+    win.addMessage(chat, userMessage('b', '2025-03-02T09:00:00'));
+    win.prependMessages(chat, [message('Loading...')], false);
+    expect(lines()).toEqual(['Loading...', '-- March 2, 2025', 'b']);
+  });
+
+  it('stays out of windows that have not asked for them', () => {
+    const { win, chat, lines } = dmSetup();
+    win.dayDividers = false;
+    win.addMessage(chat, userMessage('a', '2025-03-01T10:00:00'));
+    win.addMessage(chat, userMessage('b', '2025-03-02T10:00:00'));
+    expect(lines()).toEqual(['a', 'b']);
   });
 });

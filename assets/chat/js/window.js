@@ -3,6 +3,7 @@ import { throttle } from 'throttle-debounce';
 import ChatScrollPlugin from './scroll';
 import EventEmitter from './emitter';
 import { MessageTypes } from './messages';
+import DayDivider from './messages/DayDivider';
 
 const tagcolors = [
   'green',
@@ -28,6 +29,9 @@ class ChatWindow extends EventEmitter {
     this.tag = null;
     this.lastmessage = null;
     this.messages = [];
+    // Whether lines between days are kept (DM windows, where history spans
+    // days and every line otherwise shows only a time).
+    this.dayDividers = false;
     this.ui = $(
       `<div id="chat-win-${name}" class="chat-output ${type}" style="display: none;">` +
         `<div class="chat-lines"></div>` +
@@ -76,6 +80,17 @@ class ChatWindow extends EventEmitter {
   }
 
   addMessage(chat, message) {
+    if (this.needsDividerBefore(message)) {
+      const divider = new DayDivider(message.timestamp);
+      divider.ui = divider.html();
+      this.lines.append(divider.ui);
+      this.messages.push(divider);
+      this.linecount += 1;
+      // A new day starts a new group, whoever spoke last.
+
+      message.continued = false;
+    }
+
     message.ui = message.html(chat);
     message.afterRender(chat);
 
@@ -85,6 +100,51 @@ class ChatWindow extends EventEmitter {
 
     this.linecount += 1;
     this.cleanupThrottle();
+  }
+
+  /** Whether an appended `message` opens a new day. */
+  needsDividerBefore(message) {
+    if (!this.dayDividers || message.type !== MessageTypes.USER) {
+      return false;
+    }
+    for (let i = this.messages.length - 1; i >= 0; i -= 1) {
+      if (this.messages[i].type === MessageTypes.USER) {
+        return !this.messages[i].timestamp.isSame(message.timestamp, 'day');
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Replace every day divider: one above the first message of each day. Run
+   * after older messages go in at the top or old ones are trimmed, either of
+   * which can move where the days start; also refreshes "Today"/"Yesterday".
+   */
+  refreshDayDividers() {
+    const messages = [];
+    let removed = 0;
+    let added = 0;
+    let lastDay = null;
+    this.messages.forEach((message) => {
+      if (message.isDayDivider) {
+        message.ui?.remove();
+        removed += 1;
+        return;
+      }
+      if (message.type === MessageTypes.USER && message.ui) {
+        if (!lastDay || !lastDay.isSame(message.timestamp, 'day')) {
+          const divider = new DayDivider(message.timestamp);
+          divider.ui = divider.html();
+          message.ui.before(divider.ui);
+          messages.push(divider);
+          added += 1;
+        }
+        lastDay = message.timestamp;
+      }
+      messages.push(message);
+    });
+    this.messages = messages;
+    this.linecount += added - removed;
   }
 
   /**
@@ -97,7 +157,9 @@ class ChatWindow extends EventEmitter {
     if (messages.length === 0) {
       return;
     }
-    const anchor = this.messages.find((m) => m.historyTimestamp)?.ui ?? null;
+    const anchor =
+      this.messages.find((m) => m.historyTimestamp || m.isDayDivider)?.ui ??
+      null;
     const viewport = this.lines;
     const before = viewport.scrollHeight;
 
@@ -116,6 +178,9 @@ class ChatWindow extends EventEmitter {
     const index = anchor ? this.messages.findIndex((m) => m.ui === anchor) : 0;
     this.messages.splice(Math.max(index, 0), 0, ...messages);
     this.linecount += messages.length;
+    if (this.dayDividers) {
+      this.refreshDayDividers();
+    }
 
     if (keepPosition) {
       viewport.scrollTop += viewport.scrollHeight - before;
@@ -187,6 +252,9 @@ class ChatWindow extends EventEmitter {
         });
 
         this.messages = this.messages.slice(lines.length - this.maxlines);
+        if (this.dayDividers) {
+          this.refreshDayDividers();
+        }
       }
     }
   }

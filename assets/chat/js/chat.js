@@ -3202,6 +3202,7 @@ class Chat {
       'chat-output-whisper',
       user.displayName,
     ).into(this);
+    win.dayDividers = true;
     const history = { loading: false, more: false, oldest: null };
 
     const fetchHistory = (before = null) => {
