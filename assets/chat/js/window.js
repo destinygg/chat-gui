@@ -42,6 +42,8 @@ class ChatWindow extends EventEmitter {
   }
 
   destroy() {
+    // Anything still loading into a closed window checks this and stops.
+    this.hide();
     this.ui.remove();
     this.scrollplugin.destroy();
     return this;

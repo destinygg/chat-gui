@@ -223,3 +223,16 @@ describe('day dividers', () => {
     expect(win.isContinued(older[1], win.messages[2])).toBe(false);
   });
 });
+
+describe('ChatWindow.destroy', () => {
+  it('leaves the window not visible, so loads in flight stop paging', () => {
+    const { win } = setup();
+    win.scrollplugin = { destroy: jest.fn() };
+    win.show();
+    const hidden = jest.fn();
+    win.on('hide', hidden);
+    win.destroy();
+    expect(win.visible).toBe(false);
+    expect(hidden).toHaveBeenCalled();
+  });
+});
