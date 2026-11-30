@@ -474,10 +474,13 @@ class Chat {
       this.eventBar.unselect.bind(this.eventBar),
     );
     this.menus.set('event-action-menu', eventActionMenu);
-    this.menus.set(
-      'window-tab-menu',
-      new ChatWindowTabMenu(this.ui.find('#window-tab-menu'), $(), this),
-    );
+    // The stream and vote layouts have no tabs to put a menu on.
+    if (this.windowselect.length > 0) {
+      this.menus.set(
+        'window-tab-menu',
+        new ChatWindowTabMenu(this.ui.find('#window-tab-menu'), $(), this),
+      );
+    }
 
     this.autocomplete.bind(this);
 
