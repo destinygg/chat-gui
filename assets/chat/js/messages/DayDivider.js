@@ -38,4 +38,13 @@ export default class DayDivider extends ChatUIMessage {
   html() {
     return this.wrap(`<span class="day-divider-label">${this.message}</span>`);
   }
+
+  /** Label it again, for when "Today" has become yesterday. */
+  relabel(now = moment()) {
+    this.message = dayLabel(this.day, now);
+    const label = this.ui?.querySelector('.day-divider-label');
+    if (label) {
+      label.textContent = this.message;
+    }
+  }
 }

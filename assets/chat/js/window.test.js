@@ -236,3 +236,26 @@ describe('ChatWindow.destroy', () => {
     expect(hidden).toHaveBeenCalled();
   });
 });
+
+describe('day divider labels', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('turn "Today" into "Yesterday" when a new day starts', () => {
+    jest.useFakeTimers({ now: new Date('2026-11-16T22:00:00') });
+    const { win, chat, lines } = dmSetup();
+    win.addMessage(chat, userMessage('a', '2026-11-16T21:00:00'));
+    jest.setSystemTime(new Date('2026-11-17T00:30:00'));
+    win.addMessage(chat, userMessage('b', '2026-11-17T00:30:00'));
+    expect(lines()).toEqual(['-- Yesterday', 'a', '-- Today', 'b']);
+  });
+
+  it('catch up when the window is shown again', () => {
+    jest.useFakeTimers({ now: new Date('2026-11-16T22:00:00') });
+    const { win, chat, lines } = dmSetup();
+    win.ui = { show() {}, hide() {} };
+    win.addMessage(chat, userMessage('a', '2026-11-16T21:00:00'));
+    jest.setSystemTime(new Date('2026-11-17T09:00:00'));
+    win.show();
+    expect(lines()).toEqual(['-- Yesterday', 'a']);
+  });
+});

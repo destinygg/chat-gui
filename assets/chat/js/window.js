@@ -68,6 +68,8 @@ class ChatWindow extends EventEmitter {
   show() {
     if (!this.visible) {
       this.visible = true;
+      // The day may have changed since the window was last looked at.
+      this.relabelDayDividers();
       this.emit('show');
       this.ui.show();
     }
@@ -83,6 +85,8 @@ class ChatWindow extends EventEmitter {
 
   addMessage(chat, message) {
     if (this.needsDividerBefore(message)) {
+      // A new day makes the last one "Yesterday".
+      this.relabelDayDividers();
       const divider = new DayDivider(message.timestamp);
       divider.ui = divider.html();
       this.lines.append(divider.ui);
@@ -102,6 +106,10 @@ class ChatWindow extends EventEmitter {
 
     this.linecount += 1;
     this.cleanupThrottle();
+  }
+
+  relabelDayDividers() {
+    this.messages.forEach((m) => m.isDayDivider && m.relabel());
   }
 
   /** Whether an appended `message` opens a new day. */
