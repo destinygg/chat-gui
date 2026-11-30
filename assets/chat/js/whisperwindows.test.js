@@ -38,6 +38,9 @@ function fakeChat(names = [], active = 'main') {
     });
     chat.saveWindowState();
   });
+  chat.menus = new Map([
+    ['whisper-users', { loadFirstPage: jest.fn(() => Promise.resolve()) }],
+  ]);
   chat.createConversation = jest.fn((conv, nick, name) => {
     chat.windows.set(name, { name, label: nick, visible: false });
     chat.saveWindowState();
@@ -81,6 +84,23 @@ describe('restoreWindowState', () => {
     expect(chat.windowToFront).not.toHaveBeenCalled();
     expect(chat.windows.get('main').visible).toBe(true);
     expect(ChatStore.read(KEY).windows).toHaveLength(2);
+  });
+
+  it("fetches the conversation list, for the tabs' unread counts", async () => {
+    fakeChat(['bob']).saveWindowState();
+    const chat = fakeChat();
+    chat.restoreWindowState();
+    await Promise.resolve();
+    expect(chat.menus.get('whisper-users').loadFirstPage).toHaveBeenCalled();
+    expect(chat.redrawWindowIndicators).toHaveBeenCalled();
+  });
+
+  it('fetches nothing with no tabs to restore', () => {
+    const chat = fakeChat();
+    chat.restoreWindowState();
+    expect(
+      chat.menus.get('whisper-users').loadFirstPage,
+    ).not.toHaveBeenCalled();
   });
 
   it("ignores another user's windows", () => {

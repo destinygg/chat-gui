@@ -1274,6 +1274,15 @@ class Chat {
       this.restoringWindows = false;
     }
     this.saveWindowState();
+    // The tabs' unread counts are the server's, which come with the
+    // conversation list. Unread conversations are recent, so the first page
+    // has them.
+    if (this.windows.size > 1) {
+      this.menus
+        .get('whisper-users')
+        .loadFirstPage()
+        .then(() => this.redrawWindowIndicators());
+    }
   }
 
   redrawWindowIndicators() {
