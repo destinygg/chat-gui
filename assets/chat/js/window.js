@@ -70,8 +70,9 @@ class ChatWindow extends EventEmitter {
       this.visible = true;
       // The day may have changed since the window was last looked at.
       this.relabelDayDividers();
-      this.emit('show');
+      // Shown first, so listeners can measure it.
       this.ui.show();
+      this.emit('show');
     }
   }
 
@@ -192,10 +193,11 @@ class ChatWindow extends EventEmitter {
       this.refreshDayDividers();
     }
 
+    // Grouping and hiding lines changes their height, so measure after it.
+    this.updateMessages(chat);
     if (keepPosition) {
       viewport.scrollTop += viewport.scrollHeight - before;
     }
-    this.updateMessages(chat);
   }
 
   /**
@@ -264,6 +266,9 @@ class ChatWindow extends EventEmitter {
         this.messages = this.messages.slice(lines.length - this.maxlines);
         if (this.dayDividers) {
           this.refreshDayDividers();
+        }
+        if (remove.length > 0) {
+          this.emit('trim');
         }
       }
     }

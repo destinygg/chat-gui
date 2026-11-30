@@ -2097,10 +2097,14 @@ class Chat {
 
       const win = this.getWindow(normalized);
       if (win) {
-        MessageBuilder.historical(data.data, user, data.timestamp).into(
-          this,
-          win,
+        const message = MessageBuilder.historical(
+          data.data,
+          user,
+          data.timestamp,
         );
+        // Matched against the history page, which may hold it too.
+        message.messageId = messageid;
+        message.into(this, win);
       }
       if (win === this.getActiveWindow()) {
         fetch(`${this.config.api.base}/api/messages/msg/${messageid}/open`, {
@@ -3215,7 +3219,14 @@ class Chat {
       user.displayName,
     ).into(this);
     win.dayDividers = true;
-    const history = { loading: false, more: false, oldest: null };
+    // `failed` holds off filling the view after an error, until a page loads.
+    const history = {
+      loading: false,
+      more: false,
+      oldest: null,
+      failed: false,
+      error: null,
+    };
 
     const fetchHistory = (before = null) => {
       const url = new URL(
@@ -3231,11 +3242,17 @@ class Chat {
         .then((res) => res.json())
         .then((data) => {
           if (data.error) {
-            throw new Error(data.error);
+            const error = new Error(data.error);
+            // Written for people, unlike a network or parse error.
+            error.fromServer = true;
+            throw error;
           }
           return Array.isArray(data) ? data : [];
         });
     };
+
+    const failure = (e, fallback) =>
+      MessageBuilder.error(e.fromServer ? e.message : fallback);
 
     const toMessages = (data) =>
       [...data].reverse().map((e) => {
@@ -3249,6 +3266,7 @@ class Chat {
         // The server's own string, passed back verbatim to page further: a
         // reformatted time could shift by the server's time zone.
         message.historyTimestamp = e.timestamp;
+        message.messageId = e.id;
         return message;
       });
 
@@ -3261,6 +3279,10 @@ class Chat {
         return;
       }
       history.loading = true;
+      if (history.error) {
+        win.removeMessage(history.error, true);
+        history.error = null;
+      }
       // Left where it lands, at the top of the view, so it can be seen.
       const loading = MessageBuilder.info('Loading...');
       this.prependMessages([loading], win, false);
@@ -3275,12 +3297,14 @@ class Chat {
             messages.unshift(beginning());
           }
           this.prependMessages(messages, win);
+          history.failed = false;
         })
-        .catch((e) =>
-          MessageBuilder.error(
-            e.message || `Failed to load older messages :(`,
-          ).into(this, win),
-        )
+        .catch((e) => {
+          // At the top, where the reader is. Scrolling up again retries.
+          history.error = failure(e, `Failed to load older messages :(`);
+          this.prependMessages([history.error], win, false);
+          history.failed = true;
+        })
         .finally(() => {
           win.removeMessage(loading, true);
           history.loading = false;
@@ -3291,12 +3315,22 @@ class Chat {
     // With too little history to scroll there is no scroll event to page on.
     const fillViewport = () => {
       const { scrollHeight, clientHeight } = win.lines;
-      if (win.visible && history.more && scrollHeight <= clientHeight) {
+      if (
+        win.visible &&
+        history.more &&
+        !history.failed &&
+        scrollHeight <= clientHeight
+      ) {
         loadOlder();
       }
     };
 
     win.on('scrolltop', loadOlder);
+    // Trimming takes the oldest lines, perhaps the start of the conversation,
+    // so there is something to load again.
+    win.on('trim', () => {
+      history.more = true;
+    });
 
     let once = true;
     win.on('show', () => {
@@ -3308,28 +3342,40 @@ class Chat {
             win.removeMessage(loading);
             history.more = data.length >= HISTORY_PAGE_SIZE;
             if (data.length > 0) {
-              toMessages(data).forEach((m) => m.into(this, win));
               history.oldest = data[data.length - 1].timestamp;
             }
+            // Whispers can arrive before the window is first shown, or while
+            // this page loads. The page goes in above them, minus any of them
+            // it holds as well.
+            const shown = new Set(
+              win.messages.map((m) => m.messageId).filter((id) => id != null),
+            );
+            const messages = toMessages(data).filter(
+              (m) => !shown.has(m.messageId),
+            );
             if (!history.more) {
-              this.prependMessages([beginning()], win);
+              messages.unshift(beginning());
             }
-            win.update();
+            this.prependMessages(messages, win, false);
+            win.update(true);
             fillViewport();
           })
           .catch((e) => {
             win.removeMessage(loading);
-            MessageBuilder.error(
-              e.message || `Failed to load messages :(`,
-            ).into(this, win);
+            failure(e, `Failed to load messages :(`).into(this, win);
           });
-      } else if (conv.unread > 0) {
-        fetchHistory().catch(() =>
-          MessageBuilder.error(`Failed to mark messages as read :(`).into(
-            this,
-            win,
-          ),
-        );
+      } else {
+        // A page that came in while the window was hidden couldn't tell
+        // whether it filled the view.
+        fillViewport();
+        if (conv.unread > 0) {
+          fetchHistory().catch(() =>
+            MessageBuilder.error(`Failed to mark messages as read :(`).into(
+              this,
+              win,
+            ),
+          );
+        }
       }
       if (conv.unread > 0) {
         this.menus.get('whisper-users').decrementUnread(conv.unread);

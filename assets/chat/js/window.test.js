@@ -259,3 +259,27 @@ describe('day divider labels', () => {
     expect(lines()).toEqual(['-- Yesterday', 'a']);
   });
 });
+
+describe('ChatWindow.prependMessages keeping the reader in place', () => {
+  it('measures after the inserted lines are grouped and hidden', () => {
+    const { win, chat } = setup();
+    let height = 100;
+    Object.defineProperty(win.lines, 'scrollHeight', {
+      get: () => height,
+    });
+    win.lines.scrollTop = 0;
+    // Stands in for grouping, which shrinks the lines it just put in.
+    win.updateMessages = () => {
+      height = 130;
+    };
+    height = 100;
+    const added = message('m1', 't1');
+    const { html } = added;
+    added.html = () => {
+      height = 150;
+      return html();
+    };
+    win.prependMessages(chat, [added]);
+    expect(win.lines.scrollTop).toBe(30);
+  });
+});
