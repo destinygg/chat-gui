@@ -259,3 +259,38 @@ describe('ChatWhisperUsers rows', () => {
     expect(menu.conversations).toEqual(['d', 'c', 'a', 'b']);
   });
 });
+
+describe('ChatWhisperUsers unread counts', () => {
+  // As restoreWindowState leaves a tab's conversation: made locally, no id.
+  function local(chat, username, overrides = {}) {
+    chat.whispers.set(username, {
+      id: null,
+      nick: username,
+      username,
+      unread: 0,
+      open: false,
+      ...overrides,
+    });
+  }
+
+  it("takes the server's count for a conversation made locally", () => {
+    const { menu, chat } = makeMenu();
+    local(chat, 'alice');
+    menu.upsertResults([dto('Alice', { unread: 3 })]);
+    expect(chat.whispers.get('alice').unread).toBe(3);
+  });
+
+  it('keeps 0 for one whose window is open, which has read it', () => {
+    const { menu, chat } = makeMenu();
+    local(chat, 'alice', { open: true });
+    menu.upsertResults([dto('Alice', { unread: 3 })]);
+    expect(chat.whispers.get('alice').unread).toBe(0);
+  });
+
+  it('keeps the local count once the conversation has synced', () => {
+    const { menu, chat } = makeMenu();
+    local(chat, 'alice', { id: 5, unread: 4 });
+    menu.upsertResults([dto('Alice', { unread: 3 })]);
+    expect(chat.whispers.get('alice').unread).toBe(4);
+  });
+});

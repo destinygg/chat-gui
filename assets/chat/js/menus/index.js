@@ -7,3 +7,4 @@ export { default as ChatWhisperUsers } from './ChatWhisperUsers';
 export { default as ChatUserInfoMenu } from './ChatUserInfoMenu';
 export { default as ChatEventActionMenu } from './ChatEventActionMenu';
 export { default as ChatMessageActionMenu } from './ChatMessageActionMenu';
+export { default as ChatWindowTabMenu } from './ChatWindowTabMenu';
