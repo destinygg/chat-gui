@@ -1,6 +1,7 @@
 import {
   HashLinkConverter,
   RUMBLE_EMBED_ERROR,
+  LINKERS_CHANNEL_ERROR,
   INVALID_LINK_ERROR,
   MISSING_VIDEO_ID_ERROR,
   MISSING_ARG_ERROR,
@@ -89,6 +90,16 @@ describe('Valid embeds', () => {
       'https://angelthump.com/harkonnen1',
       '#angelthump/harkonnen1',
     ],
+    [
+      'Linkers channel',
+      'https://linkers.ooo/streaming/channels/destiny',
+      '#linkers/destiny',
+    ],
+    [
+      'Linkers embed player',
+      'https://linkers.ooo/streaming/embed/player/destiny?autoplay=1',
+      '#linkers/destiny',
+    ],
     ['Kick stream link', 'https://kick.com/destiny', '#kick/destiny'],
     [
       'Kick VOD link',
@@ -108,6 +119,11 @@ describe('Invalid embeds', () => {
       'Rumble non-embed link',
       'https://rumble.com/v29b9py-mirror-2023-02-13.html',
       RUMBLE_EMBED_ERROR,
+    ],
+    [
+      'Linkers non-channel link',
+      'https://linkers.ooo/streaming',
+      LINKERS_CHANNEL_ERROR,
     ],
     [
       'Youtube link missing video id parameter',
