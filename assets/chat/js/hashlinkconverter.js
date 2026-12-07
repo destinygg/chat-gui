@@ -3,8 +3,8 @@ const RUMBLE_EMBED_ERROR =
 const MISSING_ARG_ERROR = 'Missing argument';
 const INVALID_LINK_ERROR = 'Invalid link';
 const MISSING_VIDEO_ID_ERROR = 'Invalid Youtube link - Missing video id';
-const LINKERS_CHANNEL_ERROR =
-  'Linkers links have to be channel links - https://linkers.ooo/streaming/channels/<name>';
+const LINKERS_USER_ERROR =
+  'Linkers links have to be user links - https://linkers.ooo/user/<name>';
 
 class HashLinkConverter {
   constructor() {
@@ -13,8 +13,7 @@ class HashLinkConverter {
     this.twitchClipRegex = /^[^/]+\/clip\/([A-Za-z0-9-_]*)$/;
     this.twitchVODRegex = /^videos\/(\d+)$/;
     this.rumbleEmbedRegex = /^embed\/([a-z0-9]+)\/?$/;
-    this.linkersChannelRegex =
-      /^streaming\/(?:channels|embed\/player|embed\/channels)\/(\w+)\/?$/;
+    this.linkersUserRegex = /^user\/(\w+)\/?$/;
     this.kickVODRegex =
       /^([\w-]+)\/videos\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
   }
@@ -73,11 +72,11 @@ class HashLinkConverter {
         return `#angelthump/${pathname}`;
       case 'www.linkers.ooo':
       case 'linkers.ooo':
-        match = pathname.match(this.linkersChannelRegex);
+        match = pathname.match(this.linkersUserRegex);
         if (match) {
           return `#linkers/${match[1]}`;
         }
-        throw new Error(LINKERS_CHANNEL_ERROR);
+        throw new Error(LINKERS_USER_ERROR);
       case 'www.kick.com':
       case 'kick.com':
         if (url.searchParams.has('clip')) {
@@ -97,7 +96,7 @@ class HashLinkConverter {
 export {
   HashLinkConverter,
   RUMBLE_EMBED_ERROR,
-  LINKERS_CHANNEL_ERROR,
+  LINKERS_USER_ERROR,
   INVALID_LINK_ERROR,
   MISSING_VIDEO_ID_ERROR,
   MISSING_ARG_ERROR,
