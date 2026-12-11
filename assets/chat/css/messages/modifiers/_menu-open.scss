@@ -26,7 +26,10 @@ $tint: linear-gradient(rgb(255 255 255 / 5%), rgb(255 255 255 / 5%));
 // Only where there is a real hover, like the trigger it goes with. On touch the
 // tint would stick to whichever message was last tapped.
 @media (hover: hover) {
-  .chat-mod .chat-lines .msg-user:not(.msg-whisper):hover {
+  .chat-mod
+    .chat-output:not(.chat-output-whisper)
+    .chat-lines
+    .msg-user:not(.msg-whisper):hover {
     background-image: $tint;
 
     .event-top,

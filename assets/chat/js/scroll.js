@@ -42,6 +42,9 @@ class ChatScrollPlugin {
       this.scroller.on('scroll', () => {
         this.wasPinned = this.pinned;
         this.target.toggleClass('chat-unpinned', !this.wasPinned);
+        if (this.onScrollTop && this.viewport.scrollTop < 30) {
+          this.onScrollTop();
+        }
       });
 
       this.target.on('click', '.chat-scroll-notify', () => {
