@@ -1,23 +1,6 @@
 import { usernameColorFlair } from '../ChatUserMessage';
 import ChatEventMessage from '../ChatEventMessage';
-// The tier flairs' names before flairs.json said which flair each tier
-// gives. Used only when it doesn't.
-const LEGACY_TIER_FLAIRS = {
-  1: 'flair13',
-  2: 'flair1',
-  3: 'flair3',
-  4: 'flair8',
-  5: 'flair42',
-};
-
-export function findTierFlair(tier, flairs) {
-  const tierNumber = Number(tier);
-  if (flairs.some((flair) => Array.isArray(flair.subscriberTiers))) {
-    return flairs.find((flair) => flair.subscriberTiers?.includes(tierNumber));
-  }
-  const legacyName = LEGACY_TIER_FLAIRS[tierNumber];
-  return flairs.find((flair) => flair.name === legacyName);
-}
+import { findTierFlair } from '../../tierFlairs';
 
 export function getTierStyles(tier, flairs) {
   const tierInfo = findTierFlair(tier, flairs);
