@@ -119,6 +119,51 @@ describe('ChatUserInfoMenu.renderUserDetails', () => {
   });
 });
 
+describe('ChatUserInfoMenu watching row', () => {
+  function renderWatching(watching) {
+    const { menu, ui } = makeMenu();
+    menu.renderUserDetails(new ChatUser({ nick: 'Viewer', watching }), '');
+    return ui.find('h5.watching-subheader')[0];
+  }
+
+  it('names the channel when it is known, and links to the embed', () => {
+    const row = renderWatching({
+      platform: 'youtube',
+      id: 'jG6DCSZQydU',
+      displayName: 'Destiny',
+    });
+
+    expect(row.textContent).toBe('Watching: Destiny on youtube');
+    expect(row.querySelector('a').getAttribute('href')).toBe(
+      'https://www.destiny.gg/bigscreen#youtube/jG6DCSZQydU',
+    );
+  });
+
+  it.each([{}, { displayName: null }])(
+    'falls back to the ID without a name (%p)',
+    (extra) => {
+      const row = renderWatching({
+        platform: 'youtube',
+        id: 'jG6DCSZQydU',
+        ...extra,
+      });
+
+      expect(row.textContent).toBe('Watching: jG6DCSZQydU on youtube');
+    },
+  );
+
+  it('shows markup in a channel name literally', () => {
+    const row = renderWatching({
+      platform: 'youtube',
+      id: 'jG6DCSZQydU',
+      displayName: '<img src=x> & co',
+    });
+
+    expect(row.textContent).toBe('Watching: <img src=x> & co on youtube');
+    expect(row.querySelector('img')).toBeNull();
+  });
+});
+
 describe('ChatUserInfoMenu highlight action', () => {
   const MENU_WITH_ACTIONS = `
     <div id="chat-user-info">

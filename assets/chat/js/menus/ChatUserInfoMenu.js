@@ -691,7 +691,9 @@ export default class ChatUserInfoMenu extends ChatMenuFloating {
     const target = this.chat.isBigscreenEmbed() ? '_top' : '_blank';
     const baseUrl = this.chat.config.dggOrigin + this.chat.bigscreenPath;
     const url = `${baseUrl}#${user.watching.platform}/${user.watching.id}`;
-    return `<a href="${url}" target="${target}">${user.watching.id} on ${user.watching.platform}</a>`;
+    // The name is whatever the streaming platform reports, so it's escaped.
+    const name = escapeHtml(user.watching.displayName ?? user.watching.id);
+    return `<a href="${url}" target="${target}">${name} on ${user.watching.platform}</a>`;
   }
 
   buildCreatedDate(user) {

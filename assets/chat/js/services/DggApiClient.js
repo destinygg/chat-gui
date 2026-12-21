@@ -4,6 +4,8 @@
  * @typedef {Object} WatchingEmbed
  * @property {string} platform
  * @property {string} id
+ * @property {?string} [displayName] The channel's name, when `id` is a
+ *   livestream the website has already resolved.
  */
 
 /**
