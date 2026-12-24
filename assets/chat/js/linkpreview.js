@@ -10,10 +10,9 @@ const IMGUR_ID_REGEX = /^\/(\w{5,8})(?:\.(?:gifv|mp4))?$/;
 const SHORT_LINK_IMAGE_HOSTS = new Set([
   'catbox.moe',
   'files.catbox.moe',
-  'kappa.lol',
-  'gachi.gay',
-  'femboy.beauty',
-  'segs.lol',
+  'kappalol.com',
+  'kappa.gay',
+  'kappa.soy',
 ]);
 const SHORT_LINK_PATH_REGEX = /^\/\w+$/;
 // Hosts whose direct image links are previewed by default: the ones the other
