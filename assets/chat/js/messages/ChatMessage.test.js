@@ -181,3 +181,22 @@ describe('setSpotlight', () => {
     expect(message.ui.innerHTML).toBe(original);
   });
 });
+
+describe('setContinued', () => {
+  // `classList.toggle(name, undefined)` flips the class rather than removing
+  // it, so a falsy-but-not-false answer used to hide the username of a message
+  // that starts a group, and to flip back on every redraw.
+  it.each([undefined, null, false, 0, ''])(
+    'treats %p as not continued, every time',
+    (value) => {
+      const message = renderedMessage();
+      message.setContinued(true);
+
+      message.setContinued(value);
+      message.setContinued(value);
+
+      expect(message.ui.classList.contains('msg-continue')).toBe(false);
+      expect(message.continued).toBe(false);
+    },
+  );
+});

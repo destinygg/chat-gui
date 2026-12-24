@@ -9,6 +9,7 @@
 @use 'whispers-list';
 @use 'event-action-menu';
 @use 'message-action-menu';
+@use 'window-tab-menu';
 
 .chat-menu {
   display: none;

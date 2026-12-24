@@ -68,8 +68,10 @@ $scrollbar-width: 10px;
 
 // Only in a chat window's lines. The same messages are rendered into the user
 // info menu's history too, which sits under `.chat-mod` as well but is a record
-// to read, not a place to act on what was said.
-.chat-mod .chat-lines {
+// to read, not a place to act on what was said. A DM window is a conversation
+// rather than chat, so its messages (plain `.msg-user`, not `.msg-whisper`)
+// have nothing to act on either.
+.chat-mod .chat-output:not(.chat-output-whisper) .chat-lines {
   // Only where there is a real hover. A tap on a touch screen applies `:hover`
   // first, and iOS treats a tap that reveals something as having been spent
   // on revealing it: it drops the click, so tapping a username took two taps
