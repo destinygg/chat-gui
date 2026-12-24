@@ -80,7 +80,7 @@ export default class ChatUserMenu extends ChatMenu {
     this.chat.source.on('USERSDELTA', (data) => this.applyDelta(data));
     this.chat.source.on('UPDATEUSER', (data) => this.replaceAndRedraw(data));
     this.searchinput.on(
-      'keyup',
+      'input',
       debounce(
         100,
         () => {

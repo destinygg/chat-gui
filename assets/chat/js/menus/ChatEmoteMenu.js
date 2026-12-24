@@ -17,7 +17,7 @@ export default class ChatEmoteMenu extends ChatMenu {
       }
     });
     this.searchinput.on(
-      'keyup',
+      'input',
       debounce(
         100,
         () => {
