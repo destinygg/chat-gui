@@ -53,7 +53,7 @@ export default class ChatWhisperUsers extends ChatMenu {
     );
     this.loadMoreEl.on('click', 'button', () => this.loadMore());
     this.searchinput.on(
-      'keyup',
+      'input',
       debounce(
         250,
         () => {
