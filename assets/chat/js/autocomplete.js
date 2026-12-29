@@ -132,14 +132,24 @@ class ChatAutoComplete {
     this.chat = chat;
     this.input = chat.input;
     this.ui.insertBefore(chat.input);
-    let originval = '';
     let shiftdown = false;
-    let keypressed = false;
 
-    // The reason why this has a bind method, is that the chat relies autocomplete objecting being around
-    // Key down for any key, but we cannot get the charCode from it (like keypress).
+    const updateShift = (e) => {
+      // An IME-processed character can report shiftKey as false even while
+      // Shift is physically held. Use the ordinary modifier events instead.
+      if (e.key === 'Process' || getKeyCode(e) === 229) {
+        return;
+      }
+      if (shiftdown !== !!e.shiftKey) {
+        shiftdown = !!e.shiftKey;
+        if (this.criteria !== null) {
+          this.search(this.criteria, shiftdown);
+        }
+      }
+    };
+
+    // Keyboard events are still used for completion shortcuts.
     this.input.on('keydown', (e) => {
-      originval = this.input.val().toString();
       const keycode = getKeyCode(e);
       if (keycode === KEYCODES.TAB) {
         if (this.results.length > 0) {
@@ -165,57 +175,53 @@ class ChatAutoComplete {
         }
         e.preventDefault();
         e.stopPropagation();
-      } else if (shiftdown !== e.shiftKey && this.criteria !== null) {
-        shiftdown = !!e.shiftKey;
-        this.search(this.criteria, shiftdown);
+      } else {
+        updateShift(e);
       }
     });
-    // Key press of characters that actually input into the field
+    // Enter is handled before the chat's message-send handler.
     this.input.on('keypress', (e) => {
-      const keycode = getKeyCode(e);
-      const char = String.fromCharCode(keycode) || '';
-      if (keycode === KEYCODES.ENTER) {
+      if (getKeyCode(e) === KEYCODES.ENTER) {
         this.promoteIfSelected();
         this.reset();
-      } else if (char.length > 0) {
-        this.promoteIfSelected();
-        const str = this.input.val().toString();
-        const offset = this.input[0].selectionStart;
-        const pre = str.substring(0, offset);
-        const post = str.substring(offset);
-        const criteria = buildSearchCriteria(pre + char + post, offset + 1);
-        this.search(criteria);
-        // If the first result is exact, highlight it.
-        if (this.results.length > 0 && this.results[0].data === criteria.word) {
-          this.selected = 0;
-          selectHelper(this);
-          updateHelpers(this);
-        }
-        keypressed = true;
       }
     });
-    // Key up, we handle things like backspace if the keypress never found a char.
+    // Text can change without keypress or keyup (IME, paste, cut, etc.).
+    // Read the actual text and caret after the browser has applied the edit.
+    this.input.on('input', (e) => {
+      const str = this.input.val().toString();
+      const inputType = e.originalEvent?.inputType;
+      if (str.trim().length === 0 || inputType === 'insertLineBreak') {
+        this.reset();
+        return;
+      }
+      const typedText =
+        inputType === 'insertText' || inputType === 'insertReplacementText';
+      if (typedText) {
+        this.promoteIfSelected();
+      }
+      const offset = this.input[0].selectionStart;
+      const criteria = buildSearchCriteria(str, offset);
+      this.search(criteria, shiftdown);
+      // Preserve exact-match highlighting for committed typed text.
+      if (
+        typedText &&
+        this.results.length > 0 &&
+        this.results[0].data === criteria.word
+      ) {
+        this.selected = 0;
+        selectHelper(this);
+        updateHelpers(this);
+      }
+    });
     this.input.on('keyup', (e) => {
       const keycode = getKeyCode(e);
       if (keycode !== KEYCODES.TAB && keycode !== KEYCODES.ENTER) {
-        const str = this.input.val().toString();
-        if (str.trim().length === 0) {
-          this.reset();
-        }
-        // If a key WAS pressed, but keypress event did not fire
-        // Check if the value changed between the key down, and key up
-        // Keys like `backspace`
-        else if (!keypressed && str !== originval) {
-          const offset = this.input[0].selectionStart;
-          const criteria = buildSearchCriteria(str, offset);
-          this.search(criteria);
-        } else if (shiftdown !== e.shiftKey && this.criteria !== null) {
-          shiftdown = !!e.shiftKey;
-          this.search(this.criteria, shiftdown);
-        }
+        updateShift(e);
       }
-      keypressed = false;
-      originval = '';
+    });
+    this.input.on('blur', () => {
+      shiftdown = false;
     });
     // Mouse down, if there is no text selection search the word from where the caret is
     this.input.on('mouseup', () => {
@@ -367,8 +373,16 @@ class ChatAutoComplete {
         .map(
           (res, k) =>
             `<li data-index="${k}" class="autocomplete-entry">
-              ${res.isemote ? `<div class="autocomplete-entry__emote"><div class="emote ${escapeHtml(res.data)}">${escapeHtml(res.data)}</div></div>` : ''}
-              <span class="autocomplete-entry__name">${escapeHtml(res.data)}</span>
+              ${
+                res.isemote
+                  ? `<div class="autocomplete-entry__emote"><div class="emote ${escapeHtml(
+                      res.data,
+                    )}">${escapeHtml(res.data)}</div></div>`
+                  : ''
+              }
+              <span class="autocomplete-entry__name">${escapeHtml(
+                res.data,
+              )}</span>
             </li>`,
         )
         .join('');
