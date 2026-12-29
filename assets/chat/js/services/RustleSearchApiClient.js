@@ -8,26 +8,34 @@
  */
 
 /**
- * @typedef {Object} RustleSearchSuccessResponse
- * @property {'Success'} type
- * @property {Object} data
- * @property {Array<RustleSearchMessage>} data.messages
+ * @typedef {Object} RustleSearchGraphQLError
+ * @property {string} message
+ * @property {{code?: string}} [extensions]
  */
 
 /**
- * @typedef {Object} RustleSearchErrorResponse
- * @property {'BadSchema'} type
- * @property {string} error
+ * @typedef {Object} RustleSearchResponse
+ * @property {{search: {messages: Array<RustleSearchMessage>}} | null} [data]
+ * @property {Array<RustleSearchGraphQLError>} [errors]
  */
 
-/**
- * @typedef {RustleSearchSuccessResponse|RustleSearchErrorResponse} RustleSearchResponse
- */
+const API_URL = 'https://api-v2.rustlesearch.dev/graphql';
 
-const BASE_URI = 'https://api-v2.rustlesearch.dev';
+const SEARCH_QUERY = `query Search($input: SearchInput!) {
+  search(input: $input) {
+    messages { username text ts }
+  }
+}`;
+
+/** @param {Date} date */
+function toDateString(date) {
+  return date.toISOString().split('T')[0];
+}
 
 export default class RustleSearchApiClient {
   /**
+   * Fetches the user's most recent messages, newest first.
+   *
    * @param {string} username
    * @param {'Destinygg'} channel
    * @param {Date} [startDate]
@@ -36,33 +44,43 @@ export default class RustleSearchApiClient {
    * @throws {Error}
    */
   async getLogs(username, channel, startDate, endDate) {
-    const apiUrl = new URL('/anon/search', BASE_URI);
-    apiUrl.searchParams.set('username', username);
-    apiUrl.searchParams.set('channel', channel);
+    const input = {
+      username,
+      channel,
+      ...(startDate && { startDate: toDateString(startDate) }),
+      ...(endDate && { endDate: toDateString(endDate) }),
+    };
 
-    if (startDate) {
-      const startDateStr = startDate.toISOString().split('T')[0];
-      apiUrl.searchParams.set('start_date', startDateStr);
+    // The API allows any origin (`Access-Control-Allow-Origin: *`) only for
+    // anonymous requests, so it must not be sent cookies.
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ query: SEARCH_QUERY, variables: { input } }),
+    });
+
+    if (response.status === 429) {
+      throw new Error('Too many requests to RustleSearch, try again shortly');
     }
-    if (endDate) {
-      const endDateStr = endDate.toISOString().split('T')[0];
-      apiUrl.searchParams.set('end_date', endDateStr);
-    }
 
-    const response = await fetch(apiUrl.toString());
-
+    /** @type {RustleSearchResponse | null} */
     let data;
     try {
-      /** @type {RustleSearchResponse} */
       data = await response.json();
-    } catch (error) {
-      throw new Error('Invalid JSON', { cause: error });
+    } catch {
+      data = null;
     }
 
-    if (data.type !== 'Success') {
-      throw new Error(data.error);
+    // GraphQL reports errors in the body, usually with a 200 status.
+    const error = data?.errors?.[0];
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!response.ok || !data?.data?.search) {
+      throw new Error(`RustleSearch is unavailable (HTTP ${response.status})`);
     }
 
-    return data.data.messages;
+    return data.data.search.messages;
   }
 }
