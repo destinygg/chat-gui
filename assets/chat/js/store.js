@@ -12,7 +12,9 @@ class ChatStore {
         obj instanceof Map || obj instanceof Set ? [...obj] : obj,
       );
     } catch {} // eslint-disable-line no-empty
-    localStorage.setItem(name, str);
+    try {
+      localStorage.setItem(name, str);
+    } catch {} // eslint-disable-line no-empty -- full, or blocked
   }
 
   static read(name) {

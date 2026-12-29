@@ -1,0 +1,19 @@
+@use '../../abstracts/' as a;
+
+// A rule across the window with the day centred on it.
+.msg-day-divider {
+  display: flex;
+  align-items: center;
+  gap: a.$gutter-md;
+  padding-top: a.$gutter-md;
+  padding-bottom: a.$gutter-md;
+  font-size: 0.85em;
+  color: a.$color-chat-text3;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid a.$color-surface-dark4;
+  }
+}

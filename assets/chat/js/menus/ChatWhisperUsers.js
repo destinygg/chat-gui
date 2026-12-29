@@ -156,13 +156,19 @@ export default class ChatWhisperUsers extends ChatMenu {
   /**
    * Fold a page of DTOs into the Map and return their keys in order. For a
    * conversation already known locally, keep the local `unread`/`open` (which
-   * may be ahead of the server) and only refresh the preview fields.
+   * may be ahead of the server) and only refresh the preview fields. The
+   * exception is one made locally (no `id` yet), as for a restored tab: its
+   * count was never the server's, so it takes the server's unless the window
+   * is open, which has marked it read.
    */
   upsertResults(results) {
     return results.map((dto) => {
       const key = dto.username.toLowerCase();
       const existing = this.chat.whispers.get(key);
       const conv = existing || { open: false, unread: dto.unread };
+      if (existing && existing.id == null && !existing.open) {
+        conv.unread = dto.unread;
+      }
       conv.id = dto.userId;
       conv.nick = dto.username;
       conv.username = key;

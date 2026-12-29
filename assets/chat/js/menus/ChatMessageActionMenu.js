@@ -64,7 +64,7 @@ export default class ChatMessageActionMenu extends ChatMenuFloating {
 
     const message = element.closest('.msg-user');
     return message?.matches(
-      '.chat-mod .chat-lines .msg-user:not(.msg-whisper)',
+      '.chat-mod .chat-output:not(.chat-output-whisper) .chat-lines .msg-user:not(.msg-whisper)',
     ) && message.querySelector(':scope > .message-actions-trigger')
       ? message
       : null;

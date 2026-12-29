@@ -1,0 +1,31 @@
+@use '../abstracts/' as a;
+
+#window-tab-menu {
+  bottom: unset;
+  height: fit-content;
+  width: fit-content;
+  min-width: 75px;
+  max-width: 250px;
+  z-index: 221;
+
+  .chat-menu-inner {
+    background-color: a.$color-surface-dark3;
+  }
+
+  .window-tab-action {
+    transition: background-color 150ms ease;
+    color: a.$color-light;
+    padding: 0.5rem 1rem;
+    text-align: left;
+    white-space: nowrap;
+
+    &:hover:not(:disabled) {
+      background-color: a.$color-surface-dark4;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  }
+}

@@ -292,7 +292,10 @@ export default class ChatMessage extends ChatUIMessage {
   /**
    * @param {boolean} isContinued
    */
-  setContinued(isContinued) {
+  setContinued(continued) {
+    // Coerced: `toggle` flips the class when its second argument is
+    // `undefined`, instead of removing it.
+    const isContinued = Boolean(continued);
     this.ui.classList.toggle('msg-continue', isContinued);
     const ctrl = this.ui.querySelector('.ctrl');
     if (ctrl) {
