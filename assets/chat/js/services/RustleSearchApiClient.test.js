@@ -3,6 +3,13 @@
 import fetchMock from 'jest-fetch-mock';
 import RustleSearchApiClient from './RustleSearchApiClient';
 
+const API_URL = 'https://api-v2.rustlesearch.dev/graphql';
+
+function requestBody() {
+  const [, init] = fetchMock.mock.calls[0];
+  return JSON.parse(/** @type {string} */ (init?.body));
+}
+
 describe('RustleSearchApiClient', () => {
   let apiClient;
 
@@ -13,26 +20,21 @@ describe('RustleSearchApiClient', () => {
 
   describe('getLogs', () => {
     it('should fetch and return messages successfully with all parameters', async () => {
-      const mockApiResponse = {
-        type: 'Success',
-        error: null,
-        data: {
-          messages: [
-            {
-              username: 'testuser',
-              text: 'Hello world',
-              ts: '2024-01-15T10:30:00Z',
-            },
-            {
-              username: 'testuser',
-              text: 'Another message',
-              ts: '2024-01-15T11:00:00Z',
-            },
-          ],
+      const messages = [
+        {
+          username: 'testuser',
+          text: 'Another message',
+          ts: '2024-01-15T11:00:00Z',
         },
-      };
-
-      fetchMock.mockResponseOnce(JSON.stringify(mockApiResponse));
+        {
+          username: 'testuser',
+          text: 'Hello world',
+          ts: '2024-01-15T10:30:00Z',
+        },
+      ];
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ data: { search: { messages } } }),
+      );
 
       const result = await apiClient.getLogs(
         'testuser',
@@ -42,88 +44,70 @@ describe('RustleSearchApiClient', () => {
       );
 
       expect(fetchMock).toHaveBeenCalledWith(
-        'https://api-v2.rustlesearch.dev/anon/search?username=testuser&channel=Destinygg&start_date=2020-01-01&end_date=2024-01-15',
+        API_URL,
+        expect.objectContaining({
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+        }),
       );
-
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({
-        username: 'testuser',
-        text: 'Hello world',
-        ts: '2024-01-15T10:30:00Z',
+      expect(requestBody().query).toContain('search(input: $input)');
+      expect(requestBody().variables).toEqual({
+        input: {
+          username: 'testuser',
+          channel: 'Destinygg',
+          startDate: '2020-01-01',
+          endDate: '2024-01-15',
+        },
       });
-      expect(result[1]).toEqual({
-        username: 'testuser',
-        text: 'Another message',
-        ts: '2024-01-15T11:00:00Z',
-      });
+      expect(result).toEqual(messages);
     });
 
-    it('should fetch and return messages successfully without date parameters', async () => {
-      const mockApiResponse = {
-        type: 'Success',
-        error: null,
-        data: {
-          messages: [
+    it('should leave the dates out when none are given', async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({ data: { search: { messages: [] } } }),
+      );
+
+      const result = await apiClient.getLogs('testuser', 'Destinygg');
+
+      expect(requestBody().variables).toEqual({
+        input: { username: 'testuser', channel: 'Destinygg' },
+      });
+      expect(result).toEqual([]);
+    });
+
+    it('should throw the GraphQL error message', async () => {
+      fetchMock.mockResponseOnce(
+        JSON.stringify({
+          data: null,
+          errors: [
             {
-              username: 'testuser',
-              text: 'Hello world',
-              ts: '2024-01-15T10:30:00Z',
+              message: 'Insufficient permissions.',
+              extensions: { code: 'FORBIDDEN' },
             },
           ],
-        },
-      };
-
-      fetchMock.mockResponseOnce(JSON.stringify(mockApiResponse));
-
-      const result = await apiClient.getLogs(
-        'testuser',
-        'Destinygg',
-        undefined,
-        undefined,
+        }),
       );
 
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://api-v2.rustlesearch.dev/anon/search?username=testuser&channel=Destinygg',
+      await expect(apiClient.getLogs('testuser', 'Destinygg')).rejects.toThrow(
+        'Insufficient permissions.',
       );
-
-      expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({
-        username: 'testuser',
-        text: 'Hello world',
-        ts: '2024-01-15T10:30:00Z',
-      });
     });
 
-    it('should throw error when API returns BadSchema error response', async () => {
-      const mockApiResponse = {
-        type: 'BadSchema',
-        error: 'Invalid channel',
-        data: null,
-      };
+    it('should report rate limiting', async () => {
+      fetchMock.mockResponseOnce('', { status: 429 });
 
-      fetchMock.mockResponseOnce(JSON.stringify(mockApiResponse));
-
-      await expect(
-        apiClient.getLogs(
-          'testuser',
-          'Destinygg',
-          new Date('2020-01-01'),
-          new Date('2024-01-15'),
-        ),
-      ).rejects.toThrow('Invalid channel');
+      await expect(apiClient.getLogs('testuser', 'Destinygg')).rejects.toThrow(
+        'Too many requests',
+      );
     });
 
-    it('should throw error when API returns invalid JSON', async () => {
-      fetchMock.mockResponseOnce('invalid json response');
+    it('should report an unavailable API when the response is not JSON', async () => {
+      fetchMock.mockResponseOnce('', { status: 404 });
 
-      await expect(
-        apiClient.getLogs(
-          'testuser',
-          'Destinygg',
-          new Date('2020-01-01'),
-          new Date('2024-01-15'),
-        ),
-      ).rejects.toThrow('Invalid JSON');
+      await expect(apiClient.getLogs('testuser', 'Destinygg')).rejects.toThrow(
+        'RustleSearch is unavailable (HTTP 404)',
+      );
     });
   });
 });
