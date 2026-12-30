@@ -1,13 +1,12 @@
 import { usernameColorFlair } from '../ChatUserMessage';
 import ChatEventMessage from '../ChatEventMessage';
-import features from '../../features';
+import { findTierFlair } from '../../tierFlairs';
 
 export function getTierStyles(tier, flairs) {
-  const tierFlair = features[`SUB_TIER_${tier}`];
-  const tierInfo = flairs.find((el) => el.name === tierFlair);
+  const tierInfo = findTierFlair(tier, flairs);
   const tierColor = tierInfo?.color;
 
-  const tierClass = tierInfo?.rainbowColor ? `user ${tierFlair}` : '';
+  const tierClass = tierInfo?.rainbowColor ? `user ${tierInfo.name}` : '';
 
   return {
     rainbowColor: tierInfo?.rainbowColor,

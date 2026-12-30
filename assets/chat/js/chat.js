@@ -843,6 +843,8 @@ class Chat {
     this.flairs = flairs;
     this.flairsMap = new Map();
     flairs.forEach((v) => this.flairsMap.set(v.name, v));
+    // Which flair each tier's section holds comes from flairs.json.
+    this.menus.get('users')?.regroup();
     return this;
   }
 

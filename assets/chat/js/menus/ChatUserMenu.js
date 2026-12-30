@@ -4,23 +4,29 @@ import tippy, { roundArrow } from 'tippy.js';
 import ChatMenu from './ChatMenu';
 import ChatUser from '../user';
 import escapeHtml from '../escapeHtml';
+import { tierFlairName } from '../tierFlairs';
 
-// sections in order.
-const UserMenuSections = [
-  { name: 'Admin', flairs: ['admin'] },
-  { name: 'Moderator', flairs: ['moderator'] },
-  { name: 'Broadcaster', flairs: ['flair12'] },
-  { name: 'Vip', flairs: ['vip'] },
-  { name: 'Trusted User', flairs: ['flair4'] },
-  { name: 'Contributor', flairs: ['flair5', 'flair16'] }, // Contributor & Emote Contributor.
-  { name: 'Subscriber Tier 5', flairs: ['flair42'] },
-  { name: 'Subscriber Tier 4', flairs: ['flair8'] },
-  { name: 'Subscriber Tier 3', flairs: ['flair3'] },
-  { name: 'Subscriber Tier 2', flairs: ['flair1'] },
-  { name: 'Subscriber Tier 1', flairs: ['flair13'] },
-  { name: 'User', flairs: [] }, // KEEP (where all other users go).
-  { name: 'Bot', flairs: ['bot', 'flair11'], force: true }, // Bot && Community Bot
-];
+/**
+ * The sections, in order. A subscriber tier's section holds the flair
+ * flairs.json says the tier gives, which admins choose.
+ * @param {object[]} flairs
+ */
+function userMenuSections(flairs) {
+  return [
+    { name: 'Admin', flairs: ['admin'] },
+    { name: 'Moderator', flairs: ['moderator'] },
+    { name: 'Broadcaster', flairs: ['flair12'] },
+    { name: 'Vip', flairs: ['vip'] },
+    { name: 'Trusted User', flairs: ['flair4'] },
+    { name: 'Contributor', flairs: ['flair5', 'flair16'] }, // Contributor & Emote Contributor.
+    ...[5, 4, 3, 2, 1].map((tier) => {
+      const flair = tierFlairName(tier, flairs);
+      return { name: `Subscriber Tier ${tier}`, flairs: flair ? [flair] : [] };
+    }),
+    { name: 'User', flairs: [] }, // KEEP (where all other users go).
+    { name: 'Bot', flairs: ['bot', 'flair11'], force: true }, // Bot && Community Bot
+  ];
+}
 
 function userComparator(a, b) {
   const u1Nick = a.getAttribute('data-username').toLowerCase();
@@ -42,6 +48,8 @@ export default class ChatUserMenu extends ChatMenu {
     this.totalcount = 0;
     this.flairSection = new Map();
     this.sections = new Map();
+    // Each entry's user, as the event that added it sent it.
+    this.entryUsers = new WeakMap();
     this.header = this.ui.find('h5 span');
     this.container = this.ui.find('.content:first');
     this.buildSections();
@@ -155,20 +163,26 @@ export default class ChatUserMenu extends ChatMenu {
   }
 
   /**
-   * Lay out the fixed set of sections users get bucketed into. Called up front
-   * as well as on NAMES: presence events can arrive before the first snapshot
-   * does, and every user lookup needs the sections to already exist.
+   * Lay out the sections users get bucketed into. Called up front as well as
+   * on NAMES: presence events can arrive before the first snapshot does, and
+   * every user lookup needs the sections to already exist. The tier sections
+   * take their flairs from flairs.json, which loads after the menu is built
+   * and can change mid-session, so regroup() lays them out again when it does.
    */
   buildSections() {
     this.totalcount = 0;
     this.container.empty();
     this.sections = new Map();
     this.flairSection = new Map();
-    UserMenuSections.forEach((data) => {
+    userMenuSections(this.chat.flairs ?? []).forEach((data) => {
       this.addSection(data);
-      [...data.flairs].forEach((flair) =>
-        this.flairSection.set(flair, data.name),
-      );
+      data.flairs.forEach((flair) => {
+        // A flair two sections hold, such as one flair given to two tiers,
+        // puts its users in the first.
+        if (!this.flairSection.has(flair)) {
+          this.flairSection.set(flair, data.name);
+        }
+      });
     });
   }
 
@@ -178,6 +192,18 @@ export default class ChatUserMenu extends ChatMenu {
     this.sort();
     this.filter();
     this.redraw();
+  }
+
+  /**
+   * Sort everyone listed into sections again, for when flairs.json changes
+   * which flair a subscriber tier gives.
+   */
+  regroup() {
+    this.addAll(
+      [...this.container[0].querySelectorAll('.user-entry')]
+        .map((el) => this.entryUsers.get(el))
+        .filter((user) => user !== undefined),
+    );
   }
 
   addAndRedraw(user) {
@@ -306,6 +332,7 @@ export default class ChatUserMenu extends ChatMenu {
         theme: 'dgg',
       });
     });
+    this.entryUsers.set(usr[0], messageUser);
     const section = this.sections.get(this.highestSection(user));
 
     if (sort && section.users.children.length > 0) {

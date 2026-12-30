@@ -60,34 +60,36 @@ describe('ChatUserMenu user entry clicks', () => {
   });
 });
 
-describe('ChatUserMenu presence', () => {
-  function setupList() {
-    const ui = $(MENU_HTML);
-    $(document.body).empty().append(ui);
+function setupList() {
+  const ui = $(MENU_HTML);
+  $(document.body).empty().append(ui);
 
-    const handlers = {};
-    const chat = {
-      source: {
-        on: (event, fn) => {
-          handlers[event] = fn;
-        },
+  const handlers = {};
+  const chat = {
+    source: {
+      on: (event, fn) => {
+        handlers[event] = fn;
       },
-      menus: new Map(),
-      flairsMap: new Map(),
-      isDesktop: false,
-      userfocus: { toggleFocus: jest.fn() },
-    };
-    new ChatUserMenu(ui, $('<div></div>'), chat);
+    },
+    menus: new Map(),
+    flairs: [],
+    flairsMap: new Map(),
+    isDesktop: false,
+    userfocus: { toggleFocus: jest.fn() },
+  };
+  const menu = new ChatUserMenu(ui, $('<div></div>'), chat);
 
-    const entries = () =>
-      [...ui.find('.user-entry')].map(
-        (el) =>
-          `${el.closest('.section').dataset.section}: ${el.dataset.username}`,
-      );
-    return { handlers, entries };
-  }
+  const entries = () =>
+    [...ui.find('.user-entry')].map(
+      (el) =>
+        `${el.closest('.section').dataset.section}: ${el.dataset.username}`,
+    );
+  return { handlers, entries, chat, menu };
+}
 
-  const viewer = { id: 7, nick: 'Viewer', features: [], roles: ['user'] };
+const viewer = { id: 7, nick: 'Viewer', features: [], roles: ['user'] };
+
+describe('ChatUserMenu presence', () => {
   const subscribed = { ...viewer, features: ['flair13'] };
 
   it('moves a user to their new section on UPDATEUSER', () => {
@@ -116,5 +118,78 @@ describe('ChatUserMenu presence', () => {
     handlers.USERSDELTA({ removed: [subscribed] });
 
     expect(entries()).toEqual([]);
+  });
+});
+
+describe('ChatUserMenu subscriber tiers', () => {
+  const user = (nick, features) => ({ ...viewer, id: nick, nick, features });
+
+  // As in chat: the menu is built before flairs.json loads, NAMES after.
+  function namesAfterFlairsLoad(flairs, users) {
+    const { handlers, entries, chat } = setupList();
+    chat.flairs = flairs;
+    handlers.NAMES({ users });
+    return entries();
+  }
+
+  it('puts subscribers under the tier flairs.json gives their flair', () => {
+    const flairs = [
+      { name: 'flair3', subscriberTiers: [] },
+      { name: 'flair99', subscriberTiers: [3] },
+    ];
+
+    expect(
+      namesAfterFlairsLoad(flairs, [
+        user('Chosen', ['flair99']),
+        user('Former', ['flair3']),
+      ]),
+    ).toEqual(['Subscriber Tier 3: chosen', 'User: former']);
+  });
+
+  it('leaves out a tier that gives no flair', () => {
+    const flairs = [{ name: 'flair13', subscriberTiers: [] }];
+
+    expect(namesAfterFlairsLoad(flairs, [user('Viewer', ['flair13'])])).toEqual(
+      ['User: viewer'],
+    );
+  });
+
+  it('puts the users of a flair two tiers share under the higher', () => {
+    const flairs = [{ name: 'flair42', subscriberTiers: [4, 5] }];
+
+    expect(namesAfterFlairsLoad(flairs, [user('Viewer', ['flair42'])])).toEqual(
+      ['Subscriber Tier 5: viewer'],
+    );
+  });
+
+  it('uses the legacy tier flairs when flairs.json has no tiers', () => {
+    const flairs = [{ name: 'flair8' }];
+
+    expect(namesAfterFlairsLoad(flairs, [user('Viewer', ['flair8'])])).toEqual([
+      'Subscriber Tier 4: viewer',
+    ]);
+  });
+
+  it('regroups everyone listed when flairs.json changes mid-session', () => {
+    const { handlers, entries, chat, menu } = setupList();
+    chat.flairs = [
+      { name: 'flair13', subscriberTiers: [1] },
+      { name: 'flair99', subscriberTiers: [] },
+    ];
+    handlers.NAMES({ users: [user('Old', ['flair13'])] });
+    handlers.JOIN(user('Joined', ['flair99']));
+    handlers.UPDATEUSER(user('Old', ['flair99']));
+
+    // Tier 1 now gives flair99 instead of flair13.
+    chat.flairs = [
+      { name: 'flair13', subscriberTiers: [] },
+      { name: 'flair99', subscriberTiers: [1] },
+    ];
+    menu.regroup();
+
+    expect(entries()).toEqual([
+      'Subscriber Tier 1: joined',
+      'Subscriber Tier 1: old',
+    ]);
   });
 });
