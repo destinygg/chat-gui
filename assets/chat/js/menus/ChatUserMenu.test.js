@@ -77,14 +77,14 @@ function setupList() {
     isDesktop: false,
     userfocus: { toggleFocus: jest.fn() },
   };
-  new ChatUserMenu(ui, $('<div></div>'), chat);
+  const menu = new ChatUserMenu(ui, $('<div></div>'), chat);
 
   const entries = () =>
     [...ui.find('.user-entry')].map(
       (el) =>
         `${el.closest('.section').dataset.section}: ${el.dataset.username}`,
     );
-  return { handlers, entries, chat };
+  return { handlers, entries, chat, menu };
 }
 
 const viewer = { id: 7, nick: 'Viewer', features: [], roles: ['user'] };
@@ -167,6 +167,29 @@ describe('ChatUserMenu subscriber tiers', () => {
 
     expect(namesAfterFlairsLoad(flairs, [user('Viewer', ['flair8'])])).toEqual([
       'Subscriber Tier 4: viewer',
+    ]);
+  });
+
+  it('regroups everyone listed when flairs.json changes mid-session', () => {
+    const { handlers, entries, chat, menu } = setupList();
+    chat.flairs = [
+      { name: 'flair13', subscriberTiers: [1] },
+      { name: 'flair99', subscriberTiers: [] },
+    ];
+    handlers.NAMES({ users: [user('Old', ['flair13'])] });
+    handlers.JOIN(user('Joined', ['flair99']));
+    handlers.UPDATEUSER(user('Old', ['flair99']));
+
+    // Tier 1 now gives flair99 instead of flair13.
+    chat.flairs = [
+      { name: 'flair13', subscriberTiers: [] },
+      { name: 'flair99', subscriberTiers: [1] },
+    ];
+    menu.regroup();
+
+    expect(entries()).toEqual([
+      'Subscriber Tier 1: joined',
+      'Subscriber Tier 1: old',
     ]);
   });
 });

@@ -48,6 +48,8 @@ export default class ChatUserMenu extends ChatMenu {
     this.totalcount = 0;
     this.flairSection = new Map();
     this.sections = new Map();
+    // Each entry's user, as the event that added it sent it.
+    this.entryUsers = new WeakMap();
     this.header = this.ui.find('h5 span');
     this.container = this.ui.find('.content:first');
     this.buildSections();
@@ -163,9 +165,9 @@ export default class ChatUserMenu extends ChatMenu {
   /**
    * Lay out the sections users get bucketed into. Called up front as well as
    * on NAMES: presence events can arrive before the first snapshot does, and
-   * every user lookup needs the sections to already exist. The menu is built
-   * before flairs.json loads, so it's NAMES that gives the tier sections the
-   * flairs it names.
+   * every user lookup needs the sections to already exist. The tier sections
+   * take their flairs from flairs.json, which loads after the menu is built
+   * and can change mid-session, so regroup() lays them out again when it does.
    */
   buildSections() {
     this.totalcount = 0;
@@ -190,6 +192,18 @@ export default class ChatUserMenu extends ChatMenu {
     this.sort();
     this.filter();
     this.redraw();
+  }
+
+  /**
+   * Sort everyone listed into sections again, for when flairs.json changes
+   * which flair a subscriber tier gives.
+   */
+  regroup() {
+    this.addAll(
+      [...this.container[0].querySelectorAll('.user-entry')]
+        .map((el) => this.entryUsers.get(el))
+        .filter((user) => user !== undefined),
+    );
   }
 
   addAndRedraw(user) {
@@ -318,6 +332,7 @@ export default class ChatUserMenu extends ChatMenu {
         theme: 'dgg',
       });
     });
+    this.entryUsers.set(usr[0], messageUser);
     const section = this.sections.get(this.highestSection(user));
 
     if (sort && section.users.children.length > 0) {
